@@ -13,6 +13,7 @@ import {
   normalizeStatus,
   statusFullText,
   statusBadgeKind,
+  stripSiteCodeSuffix,
 } from '@/lib/constants';
 import { makeXlsx, type XlsxRow } from '@/lib/exportXlsx';
 
@@ -24,6 +25,7 @@ interface Props {
 
 const EMPTY_FORM: BranchRow = {
   site_id: '',
+  new_site_id: '',
   name: '',
   name_en: '',
   region: 'Central Region',
@@ -118,6 +120,7 @@ export default function AdminCrudApp({ initialBranches, initialMeta, initialEdit
       if (q) {
         const hay = [
           b.site_id,
+          b.new_site_id,
           b.name,
           b.name_en,
           b.region,
@@ -186,7 +189,8 @@ export default function AdminCrudApp({ initialBranches, initialMeta, initialEdit
 
     const payload: BranchRow = {
       site_id: siteId,
-      name: form.name.trim(),
+      new_site_id: (form.new_site_id || '').trim(),
+      name: stripSiteCodeSuffix(form.name),
       name_en: form.name_en.trim(),
       region: form.region.trim() || 'Central Region',
       district: form.district.trim(),
@@ -290,11 +294,12 @@ export default function AdminCrudApp({ initialBranches, initialMeta, initialEdit
       'ลำดับ',
       'เขตดูแล',
       'District',
-      'รหัสสาขา',
       'ชื่อสาขา',
+      'Site ID',
+      'New Site ID',
       'จังหวัด',
       'อำเภอ/เขต',
-      'จำนวนเครื่อง POS ทั้งหมด',
+      'POS',
       'เบอร์โทร',
       'ที่อยู่',
       'สถานะ',
@@ -311,8 +316,9 @@ export default function AdminCrudApp({ initialBranches, initialMeta, initialEdit
           i + 1,
           areaLabel(b.region),
           b.district,
+          stripSiteCodeSuffix(b.name),
           b.site_id,
-          b.name,
+          b.new_site_id || '',
           b.province,
           amphoeLabel(b.province, b.amphoe),
           b.pos_count,
@@ -322,12 +328,12 @@ export default function AdminCrudApp({ initialBranches, initialMeta, initialEdit
         ],
       })),
       { s: 0, c: [] },
-      { s: 3, c: ['', '', '', '', `รวม ${filteredBranches.length} สาขา`, '', '', totalPos, '', '', ''] },
+      { s: 3, c: ['', '', '', `รวม ${filteredBranches.length} สาขา`, '', '', '', '', totalPos, '', '', ''] },
     ];
     const bytes = makeXlsx(
       'Jiffy_Admin',
       rows,
-      [7, 18, 26, 11, 62, 18, 24, 22, 14, 70, 22],
+      [7, 18, 26, 56, 11, 15, 18, 22, 10, 14, 66, 20],
       4,
       4 + filteredBranches.length
     );
@@ -477,11 +483,12 @@ export default function AdminCrudApp({ initialBranches, initialMeta, initialEdit
             </span>
           </h2>
           <div className="scroll">
-            <table className="data-table">
+            <table className="data-table compact">
               <thead>
                 <tr>
-                  <th>Site ID</th>
                   <th className="l">ชื่อสาขา</th>
+                  <th>Site ID</th>
+                  <th>New Site ID</th>
                   <th className="l">เขตดูแล</th>
                   <th className="l">District</th>
                   <th className="l">จังหวัด / อำเภอ</th>
@@ -494,7 +501,7 @@ export default function AdminCrudApp({ initialBranches, initialMeta, initialEdit
               <tbody>
                 {filteredBranches.length === 0 ? (
                   <tr>
-                    <td colSpan={9} style={{ padding: 24, color: 'var(--muted)' }}>
+                    <td colSpan={10} style={{ padding: 24, color: 'var(--muted)' }}>
                       ไม่พบข้อมูลสาขาที่ตรงกับเงื่อนไข
                     </td>
                   </tr>
@@ -505,13 +512,20 @@ export default function AdminCrudApp({ initialBranches, initialMeta, initialEdit
                     const kind = statusBadgeKind(st);
                     return (
                       <tr key={b.site_id}>
-                        <td>
-                          <b>{b.site_id}</b>
-                        </td>
-                        <td className="l" style={{ maxWidth: 320 }}>
-                          <div style={{ fontWeight: 600 }}>{b.name}</div>
+                        <td className="l" style={{ maxWidth: 300 }}>
+                          <div style={{ fontWeight: 600 }}>{stripSiteCodeSuffix(b.name)}</div>
                           {b.name_en && (
                             <div style={{ fontSize: 11, color: 'var(--muted)' }}>{b.name_en}</div>
+                          )}
+                        </td>
+                        <td>
+                          <span className="code-pill">{b.site_id}</span>
+                        </td>
+                        <td>
+                          {b.new_site_id ? (
+                            <span className="code-pill new-id">{b.new_site_id}</span>
+                          ) : (
+                            <span className="sub">-</span>
                           )}
                         </td>
                         <td className="l one">{areaLabel(b.region)}</td>
@@ -591,7 +605,7 @@ export default function AdminCrudApp({ initialBranches, initialMeta, initialEdit
               <div className="dlg-body-scroll">
                 <div className="admin-form-grid">
                   <div className="field">
-                    <label htmlFor="f-site-id">รหัสสาขา (Site ID) *</label>
+                    <label htmlFor="f-site-id">Site ID *</label>
                     <input
                       id="f-site-id"
                       required
@@ -601,6 +615,17 @@ export default function AdminCrudApp({ initialBranches, initialMeta, initialEdit
                       onChange={(e) => setForm({ ...form, site_id: e.target.value })}
                     />
                     <small>ตัวเลข 5 หลัก (ระบบเติมเลข 0 นำหน้าให้อัตโนมัติ)</small>
+                  </div>
+
+                  <div className="field">
+                    <label htmlFor="f-new-site-id">New Site ID</label>
+                    <input
+                      id="f-new-site-id"
+                      placeholder="เช่น 9088918002"
+                      value={form.new_site_id || ''}
+                      onChange={(e) => setForm({ ...form, new_site_id: e.target.value })}
+                    />
+                    <small>รหัสสาขาใหม่ (10 หลัก)</small>
                   </div>
 
                   <div className="field">
@@ -615,6 +640,16 @@ export default function AdminCrudApp({ initialBranches, initialMeta, initialEdit
                       onChange={(e) =>
                         setForm({ ...form, pos_count: parseInt(e.target.value || '0', 10) })
                       }
+                    />
+                  </div>
+
+                  <div className="field">
+                    <label htmlFor="f-tel">เบอร์โทร</label>
+                    <input
+                      id="f-tel"
+                      placeholder="เช่น 089-8953017"
+                      value={form.tel}
+                      onChange={(e) => setForm({ ...form, tel: e.target.value })}
                     />
                   </div>
 
@@ -740,17 +775,7 @@ export default function AdminCrudApp({ initialBranches, initialMeta, initialEdit
                     />
                   </div>
 
-                  <div className="field">
-                    <label htmlFor="f-tel">เบอร์โทร</label>
-                    <input
-                      id="f-tel"
-                      placeholder="เช่น 089-8953017"
-                      value={form.tel}
-                      onChange={(e) => setForm({ ...form, tel: e.target.value })}
-                    />
-                  </div>
-
-                  <div className="field">
+                  <div className="field full">
                     <label htmlFor="f-note">หมายเหตุสถานะ</label>
                     <input
                       id="f-note"

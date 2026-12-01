@@ -7,6 +7,7 @@ export const supabase = createClient(supabaseUrl, supabaseAnonKey);
 
 export interface BranchRow {
   site_id: string;
+  new_site_id: string;
   name: string;
   name_en: string;
   region: string;

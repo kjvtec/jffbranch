@@ -180,3 +180,19 @@ export function statusShortText(status: string): string {
   if (st === 'รอระบบ POS') return 'รอ POS';
   return st.slice(0, 14);
 }
+
+export function stripSiteCodeSuffix(name: string): string {
+  return (name || '').replace(/\s*#\s*\d[\d\s]*$/, '').trim();
+}
+
+export function getBranchDisplayName(
+  branch: { name: string; name_en?: string },
+  lang: 'th' | 'en'
+): string {
+  const th = stripSiteCodeSuffix(branch.name);
+  if (lang === 'en') {
+    const en = stripSiteCodeSuffix(branch.name_en || '');
+    return en || th;
+  }
+  return th;
+}

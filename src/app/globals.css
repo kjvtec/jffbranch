@@ -127,6 +127,102 @@ header.site-header {
   background: rgba(255, 255, 255, 0.25);
 }
 
+.lang-toggle {
+  display: inline-flex;
+  align-items: center;
+  background: rgba(255, 255, 255, 0.14);
+  border: 1.5px solid rgba(255, 255, 255, 0.35);
+  border-radius: 20px;
+  padding: 2px;
+  gap: 2px;
+}
+
+.lang-toggle button {
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 4px 10px;
+  border-radius: 16px;
+  border: 0;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.85);
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.lang-toggle button[aria-pressed='true'] {
+  background: var(--yellow);
+  color: var(--ink);
+}
+
+.pos-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.pos-icon {
+  width: 15px;
+  height: 15px;
+  flex: none;
+  vertical-align: -2px;
+  color: var(--navy);
+}
+
+#rlist .pv[open] > summary .pos-icon {
+  color: var(--yellow);
+}
+
+.code-pill {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--navy);
+  background: #EEF4FF;
+  padding: 1px 6px;
+  border-radius: 5px;
+  white-space: nowrap;
+}
+
+.code-pill.new-id {
+  color: #3B4664;
+  background: #F1F3F9;
+  font-weight: 600;
+}
+
+table.data-table.compact {
+  font-size: 12.2px;
+  margin-top: 6px;
+}
+
+table.data-table.compact th,
+table.data-table.compact td {
+  padding: 4px 7px;
+  line-height: 1.4;
+}
+
+table.data-table.compact tbody tr:nth-child(even) {
+  background: #FAFBFD;
+}
+
+table.data-table.compact tbody tr:hover {
+  background: #EEF6FF;
+}
+
+.sum-head-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 14px 0 6px;
+}
+
+.sum-head-bar h3 {
+  margin: 0;
+}
+
 .one {
   white-space: nowrap;
 }
@@ -1016,14 +1112,18 @@ footer.legal {
 
 .pbody li {
   display: grid;
-  grid-template-columns: 22px minmax(0, 1fr) 126px 162px;
-  gap: 5px;
+  grid-template-columns: 22px minmax(0, 1fr) 58px 116px 46px;
+  gap: 6px;
   align-items: center;
-  padding: 2px 8px 2px 0;
+  padding: 3px 8px 3px 0;
   border-bottom: 1px solid var(--line);
   font-size: 12.2px;
-  line-height: 1.7;
+  line-height: 1.6;
   white-space: nowrap;
+}
+
+.pbody .sid {
+  text-align: center;
 }
 
 .pbody li:hover {
@@ -1705,15 +1805,18 @@ nav.main-nav .tabs .exp button:hover {
     grid-template-columns: 1fr;
   }
   .pbody li {
-    grid-template-columns: 22px minmax(0, 1fr);
+    grid-template-columns: 22px minmax(0, 1fr) auto;
     white-space: normal;
+  }
+  .pbody .sid {
+    text-align: right;
   }
   .pbody .ds {
     grid-column: 2;
     white-space: normal;
   }
   .pbody .ps {
-    grid-column: 2;
-    text-align: left;
+    grid-column: 3;
+    text-align: right;
   }
 }

@@ -13,6 +13,8 @@ import {
   statusFullText,
   statusBadgeKind,
   statusShortText,
+  getBranchDisplayName,
+  stripSiteCodeSuffix,
 } from '@/lib/constants';
 import {
   PROVINCE_SHAPES,
@@ -38,7 +40,47 @@ const AREA_ORDER: Record<string, number> = {
   'Northern Region': 2,
 };
 
-function StatusBadge({ status, openDate, short = false }: { status: string; openDate?: string | null; short?: boolean }) {
+function PosIcon() {
+  return (
+    <svg
+      className="pos-icon"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <rect x="3" y="3" width="18" height="12" rx="2" />
+      <path d="M7 19h10" />
+      <path d="M9 15v4" />
+      <path d="M15 15v4" />
+      <path d="M7 7h6" />
+      <path d="M7 11h3" />
+      <circle cx="16.5" cy="9" r="1.5" fill="currentColor" stroke="none" />
+    </svg>
+  );
+}
+
+function PosCount({ count }: { count: number }) {
+  return (
+    <span className="pos-badge" title={`จำนวนเครื่อง POS: ${count} เครื่อง`}>
+      <PosIcon />
+      <b className="posn">{count.toLocaleString()}</b>
+    </span>
+  );
+}
+
+function StatusBadge({
+  status,
+  openDate,
+  short = false,
+}: {
+  status: string;
+  openDate?: string | null;
+  short?: boolean;
+}) {
   const st = normalizeStatus(status);
   if (!st) return null;
   const kind = statusBadgeKind(st);
@@ -55,6 +97,9 @@ export default function BranchReportApp({ initialBranches, initialMeta }: Props)
   const branches = initialBranches;
   const meta = initialMeta;
 
+  // Language toggle: 'th' | 'en'
+  const [lang, setLang] = useState<'th' | 'en'>('th');
+
   // Main tab: 'map' | 'summary'
   const [activeTab, setActiveTab] = useState<'map' | 'summary'>('map');
 
@@ -62,7 +107,7 @@ export default function BranchReportApp({ initialBranches, initialMeta }: Props)
   const [mapView, setMapView] = useState<'all' | 'metro'>('all');
   const [selectedRegion, setSelectedRegion] = useState<string | null>(null);
   const [selectedProv, setSelectedProv] = useState<string | null>(null);
-  const [openDistrict, setOpenDistrict] = useState<string | null>(null); // "region|district"
+  const [openDistrict, setOpenDistrict] = useState<string | null>(null);
   const [highlightedProvs, setHighlightedProvs] = useState<string[]>([]);
   const [foundCode, setFoundCode] = useState<string | null>(null);
 
@@ -79,6 +124,7 @@ export default function BranchReportApp({ initialBranches, initialMeta }: Props)
   // Summary tab state
   const [sumRegion, setSumRegion] = useState<string>('all');
   const [sumDistrict, setSumDistrict] = useState<string>('all');
+  const [sumExpandAll, setSumExpandAll] = useState<boolean>(true);
 
   // Search state
   const [query, setQuery] = useState('');
@@ -218,12 +264,13 @@ export default function BranchReportApp({ initialBranches, initialMeta }: Props)
     return map;
   }, [byProv]);
 
-  // Search index
+  // Search index (includes site_id and new_site_id)
   const searchIndex = useMemo(() => {
     return branches.map((b) => ({
       branch: b,
       hay: [
         b.site_id,
+        b.new_site_id,
         b.name,
         b.name_en,
         b.province,
@@ -285,7 +332,6 @@ export default function BranchReportApp({ initialBranches, initialMeta }: Props)
     }
   }, [activeTab, sumRegion, sumDistrict, selectedProv, openDistrict, selectedRegion, manualScope]);
 
-  // Selection helpers
   const pickProvince = useCallback((prov: string) => {
     setManualScope(false);
     setSelectedRegion(null);
@@ -380,11 +426,12 @@ export default function BranchReportApp({ initialBranches, initialMeta }: Props)
       'ลำดับ',
       'เขตดูแล',
       'District',
-      'รหัสสาขา',
       'ชื่อสาขา',
+      'Site ID',
+      'New Site ID',
       'จังหวัด',
       'อำเภอ/เขต',
-      'จำนวนเครื่อง POS ทั้งหมด',
+      'POS',
       'เบอร์โทร',
       'ที่อยู่',
       'สถานะ',
@@ -400,8 +447,9 @@ export default function BranchReportApp({ initialBranches, initialMeta }: Props)
           i + 1,
           areaLabel(b.region),
           b.district,
+          getBranchDisplayName(b, lang),
           b.site_id,
-          b.name,
+          b.new_site_id || '',
           b.province,
           amphoeLabel(b.province, b.amphoe),
           b.pos_count,
@@ -411,12 +459,12 @@ export default function BranchReportApp({ initialBranches, initialMeta }: Props)
         ],
       })),
       { s: 0, c: [] },
-      { s: 3, c: ['', '', '', '', `รวม ${sel.rows.length} สาขา`, '', '', sel.pos, '', '', ''] },
+      { s: 3, c: ['', '', '', `รวม ${sel.rows.length} สาขา`, '', '', '', '', sel.pos, '', '', ''] },
     ];
     const bytes = makeXlsx(
       'Jiffy',
       rows,
-      [7, 18, 26, 11, 62, 18, 24, 22, 14, 70, 22],
+      [7, 18, 26, 56, 11, 15, 18, 22, 10, 14, 66, 20],
       4,
       4 + sel.rows.length
     );
@@ -466,7 +514,12 @@ export default function BranchReportApp({ initialBranches, initialMeta }: Props)
 
   const copyDetail = async () => {
     if (!detailBranch) return;
-    const text = [detailBranch.name, detailBranch.address, detailBranch.tel]
+    const text = [
+      getBranchDisplayName(detailBranch, lang),
+      `Site ID: ${detailBranch.site_id}${detailBranch.new_site_id ? ` | New Site ID: ${detailBranch.new_site_id}` : ''}`,
+      detailBranch.address,
+      detailBranch.tel,
+    ]
       .filter(Boolean)
       .join('\n');
     try {
@@ -477,7 +530,6 @@ export default function BranchReportApp({ initialBranches, initialMeta }: Props)
     }
   };
 
-  // Hover handler for map provinces
   const handleProvHover = (ev: React.MouseEvent, prov: string) => {
     const pm = provMeta.get(prov);
     if (!pm) return;
@@ -507,6 +559,22 @@ export default function BranchReportApp({ initialBranches, initialMeta }: Props)
                 </p>
               </div>
               <div className="header-actions">
+                <div className="lang-toggle" role="group" aria-label="เลือกภาษาชื่อสาขา">
+                  <button
+                    type="button"
+                    aria-pressed={lang === 'th'}
+                    onClick={() => setLang('th')}
+                  >
+                    TH
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={lang === 'en'}
+                    onClick={() => setLang('en')}
+                  >
+                    EN
+                  </button>
+                </div>
                 <Link href="/admin" className="admin-link">
                   ⚙ จัดการข้อมูล (Admin)
                 </Link>
@@ -581,7 +649,7 @@ export default function BranchReportApp({ initialBranches, initialMeta }: Props)
                 type="search"
                 autoComplete="off"
                 spellCheck={false}
-                placeholder="ค้นหารหัส ชื่อสาขา จังหวัด อำเภอ District"
+                placeholder="ค้นหา Site ID, New Site ID, ชื่อสาขา, จังหวัด, District"
                 aria-label="ค้นหาสาขา"
                 value={query}
                 onChange={(e) => {
@@ -625,13 +693,19 @@ export default function BranchReportApp({ initialBranches, initialMeta }: Props)
                         onClick={() => jumpToBranch(b)}
                       >
                         <span className="hn">
-                          {b.name}
+                          {getBranchDisplayName(b, lang)}{' '}
+                          <span className="code-pill">{b.site_id}</span>
+                          {b.new_site_id && (
+                            <>
+                              {' '}
+                              <span className="code-pill new-id">{b.new_site_id}</span>
+                            </>
+                          )}
                           <StatusBadge status={b.status} openDate={b.open_date} short />
                         </span>
                         <span className="hm">
                           {amphoeLabel(b.province, b.amphoe)} · {b.province} · {areaLabel(b.region)}{' '}
-                          · {b.district} · จำนวนเครื่อง POS ทั้งหมด ={' '}
-                          <b className="posn">{b.pos_count}</b>
+                          · {b.district} · <PosCount count={b.pos_count} />
                         </span>
                       </button>
                     ))}
@@ -759,7 +833,7 @@ export default function BranchReportApp({ initialBranches, initialMeta }: Props)
                           {Math.round(ac.share)}% ของสาขาทั้งหมด · {ac.distCount} District
                         </span>
                         <span className="ap">
-                          จำนวนเครื่อง POS ทั้งหมด = <b>{ac.pos}</b>
+                          <PosCount count={ac.pos} />
                         </span>
                       </button>
                     ))}
@@ -863,7 +937,6 @@ export default function BranchReportApp({ initialBranches, initialMeta }: Props)
                         })}
                       </defs>
 
-                      {/* Province paths */}
                       {PROVINCE_SHAPES.map((ps) => {
                         const pm = provMeta.get(ps.thName);
                         if (!pm) {
@@ -898,7 +971,6 @@ export default function BranchReportApp({ initialBranches, initialMeta }: Props)
                         );
                       })}
 
-                      {/* Region labels (whole country view) */}
                       {mapView === 'all' && (
                         <g id="rlabels">
                           {REGION_LABELS.map((rl) => (
@@ -928,7 +1000,6 @@ export default function BranchReportApp({ initialBranches, initialMeta }: Props)
                         </g>
                       )}
 
-                      {/* Province count bubbles (whole country, outside metro cluster) */}
                       {mapView === 'all' &&
                         PROVINCE_SHAPES.map((ps) => {
                           const pm = provMeta.get(ps.thName);
@@ -945,7 +1016,6 @@ export default function BranchReportApp({ initialBranches, initialMeta }: Props)
                           );
                         })}
 
-                      {/* Zoombox (whole country view) */}
                       {mapView === 'all' && (
                         <g
                           id="zoombox"
@@ -974,7 +1044,6 @@ export default function BranchReportApp({ initialBranches, initialMeta }: Props)
                         </g>
                       )}
 
-                      {/* Metro callouts */}
                       {mapView === 'metro' && (
                         <g id="callouts">
                           <g className="leads">
@@ -1063,7 +1132,7 @@ export default function BranchReportApp({ initialBranches, initialMeta }: Props)
                   <h2>รายชื่อสาขา</h2>
                   <p className="hint">
                     จัดกลุ่ม 2 ระดับ: เขตดูแล (Region) และ District กดชื่อ District เพื่อดูสาขา
-                    กดชื่อสาขาเพื่อดูที่อยู่และเบอร์โทร
+                    กดชื่อสาขาเพื่อดูรายละเอียด (Site ID / New Site ID / ที่อยู่ / เบอร์โทร)
                   </p>
 
                   {selectedProv && (
@@ -1118,8 +1187,8 @@ export default function BranchReportApp({ initialBranches, initialMeta }: Props)
                             <span className="sw" style={{ background: col }} />
                             <span className="rn">{areaLabel(r)}</span>
                             <span className="rc">
-                              {districts.length} District · {rStores} สาขา · จำนวนเครื่อง POS ทั้งหมด
-                              = <b className="posn">{rPos}</b>
+                              {districts.length} District · {rStores} สาขา ·{' '}
+                              <PosCount count={rPos} />
                             </span>
                           </summary>
 
@@ -1127,11 +1196,7 @@ export default function BranchReportApp({ initialBranches, initialMeta }: Props)
                             const dk = `${r}|${dist}`;
                             const isOpen = !!selectedProv || openDistrict === dk;
                             return (
-                              <details
-                                key={dist}
-                                className="pv"
-                                open={isOpen}
-                              >
+                              <details key={dist} className="pv" open={isOpen}>
                                 <summary
                                   onClick={(ev) => {
                                     ev.preventDefault();
@@ -1151,8 +1216,7 @@ export default function BranchReportApp({ initialBranches, initialMeta }: Props)
                                 >
                                   <span className="pn">{dist}</span>
                                   <span className="pc">
-                                    {stores.length} สาขา · จำนวนเครื่อง POS ทั้งหมด ={' '}
-                                    <b className="posn">{pos}</b>
+                                    {stores.length} สาขา · <PosCount count={pos} />
                                   </span>
                                 </summary>
                                 <ul className="pbody">
@@ -1172,7 +1236,7 @@ export default function BranchReportApp({ initialBranches, initialMeta }: Props)
                                             setCopyMsg('');
                                           }}
                                         >
-                                          {b.name}
+                                          {getBranchDisplayName(b, lang)}
                                         </button>
                                         <StatusBadge
                                           status={b.status}
@@ -1180,12 +1244,14 @@ export default function BranchReportApp({ initialBranches, initialMeta }: Props)
                                           short
                                         />
                                       </span>
+                                      <span className="sid" title={`Site ID: ${b.site_id}`}>
+                                        <span className="code-pill">{b.site_id}</span>
+                                      </span>
                                       <span className="ds">
                                         {placeLabel(b.province, b.amphoe)}
                                       </span>
                                       <span className="ps">
-                                        จำนวนเครื่อง POS ทั้งหมด ={' '}
-                                        <b className="posn">{b.pos_count}</b>
+                                        <PosCount count={b.pos_count} />
                                       </span>
                                     </li>
                                   ))}
@@ -1202,7 +1268,7 @@ export default function BranchReportApp({ initialBranches, initialMeta }: Props)
             </div>
           )}
 
-          {/* Summary Tab */}
+          {/* Summary Tab (Compact View with Site ID & New Site ID) */}
           {activeTab === 'summary' && (
             <div id="tab-summary" role="tabpanel">
               <div className="cards">
@@ -1232,7 +1298,7 @@ export default function BranchReportApp({ initialBranches, initialMeta }: Props)
                 <section className="panel-sec">
                   <h2>ภาพรวมตามเขตดูแล</h2>
                   <div className="scroll">
-                    <table className="data-table">
+                    <table className="data-table compact">
                       <thead>
                         <tr>
                           <th className="l">เขตดูแล</th>
@@ -1286,8 +1352,7 @@ export default function BranchReportApp({ initialBranches, initialMeta }: Props)
                       <h2>
                         {areaLabel(r)}
                         <span>
-                          {rList.length} สาขา · จำนวนเครื่อง POS ทั้งหมด ={' '}
-                          <b className="posn">{rPos}</b>
+                          {rList.length} สาขา · POS {rPos.toLocaleString()} เครื่อง
                         </span>
                       </h2>
 
@@ -1306,7 +1371,9 @@ export default function BranchReportApp({ initialBranches, initialMeta }: Props)
                             <span className="track">
                               <span
                                 className="bar"
-                                style={{ width: `${((v.length / maxDistrictStores) * 90).toFixed(1)}%` }}
+                                style={{
+                                  width: `${((v.length / maxDistrictStores) * 90).toFixed(1)}%`,
+                                }}
                               />
                               <b>{v.length}</b>
                             </span>
@@ -1315,7 +1382,7 @@ export default function BranchReportApp({ initialBranches, initialMeta }: Props)
                       </div>
 
                       <div className="scroll">
-                        <table className="data-table">
+                        <table className="data-table compact">
                           <thead>
                             <tr>
                               <th className="l">District</th>
@@ -1350,35 +1417,48 @@ export default function BranchReportApp({ initialBranches, initialMeta }: Props)
                         </table>
                       </div>
 
-                      <h3>รายชื่อสาขา (คลิกเพื่อเปิด)</h3>
+                      <div className="sum-head-bar">
+                        <h3>รายชื่อสาขา (Compact View)</h3>
+                        <button
+                          type="button"
+                          className="btn-sm"
+                          onClick={() => setSumExpandAll((v) => !v)}
+                        >
+                          {sumExpandAll ? 'พับทั้งหมด' : 'เปิดทั้งหมด'}
+                        </button>
+                      </div>
+
                       {dEntries.map(([d, v]) => {
                         const dp = v.reduce((s, b) => s + b.pos_count, 0);
                         const sorted = [...v].sort((a, b) => a.site_id.localeCompare(b.site_id));
                         return (
-                          <details key={d} className="dist-det" open={sumDistrict !== 'all'}>
+                          <details
+                            key={`${d}-${sumExpandAll}`}
+                            className="dist-det"
+                            open={sumExpandAll || sumDistrict !== 'all'}
+                          >
                             <summary>
                               {d}{' '}
                               <span>
-                                {v.length} สาขา · จำนวนเครื่อง POS ทั้งหมด ={' '}
-                                <b className="posn">{dp}</b>
+                                {v.length} สาขา · <PosCount count={dp} />
                               </span>
                             </summary>
                             <div className="scroll">
-                              <table className="data-table">
+                              <table className="data-table compact">
                                 <thead>
                                   <tr>
-                                    <th>ลำดับ</th>
-                                    <th>Site ID</th>
+                                    <th style={{ width: 42 }}>#</th>
                                     <th className="l">ชื่อสาขา</th>
-                                    <th className="l">จังหวัด</th>
-                                    <th className="n">จำนวนเครื่อง POS ทั้งหมด</th>
+                                    <th style={{ width: 82 }}>Site ID</th>
+                                    <th style={{ width: 118 }}>New Site ID</th>
+                                    <th className="l" style={{ width: 130 }}>จังหวัด</th>
+                                    <th className="n" style={{ width: 64 }}>POS</th>
                                   </tr>
                                 </thead>
                                 <tbody>
                                   {sorted.map((b, idx) => (
                                     <tr key={b.site_id}>
                                       <td>{idx + 1}</td>
-                                      <td>{b.site_id}</td>
                                       <td className="l one">
                                         <button
                                           type="button"
@@ -1388,13 +1468,23 @@ export default function BranchReportApp({ initialBranches, initialMeta }: Props)
                                             setCopyMsg('');
                                           }}
                                         >
-                                          {b.name}
+                                          {getBranchDisplayName(b, lang)}
                                         </button>
                                         <StatusBadge status={b.status} openDate={b.open_date} />
                                       </td>
-                                      <td className="l">{b.province}</td>
+                                      <td>
+                                        <span className="code-pill">{b.site_id}</span>
+                                      </td>
+                                      <td>
+                                        {b.new_site_id ? (
+                                          <span className="code-pill new-id">{b.new_site_id}</span>
+                                        ) : (
+                                          <span className="sub">-</span>
+                                        )}
+                                      </td>
+                                      <td className="l one">{b.province}</td>
                                       <td className="n">
-                                        <b className="posn">{b.pos_count}</b>
+                                        <PosCount count={b.pos_count} />
                                       </td>
                                     </tr>
                                   ))}
@@ -1422,7 +1512,7 @@ export default function BranchReportApp({ initialBranches, initialMeta }: Props)
           <div id="tip" style={{ left: tooltip.x, top: tooltip.y }}>
             <b>{tooltip.prov}</b>
             <span>
-              {tooltip.count} สาขา · จำนวนเครื่อง POS ทั้งหมด = {tooltip.pos}
+              {tooltip.count} สาขา · POS {tooltip.pos} เครื่อง
             </span>
             {tooltip.areas.map(([a, c]) => (
               <span key={a}>
@@ -1442,7 +1532,7 @@ export default function BranchReportApp({ initialBranches, initialMeta }: Props)
           >
             <div className="modal-box" role="dialog" aria-modal="true" aria-labelledby="info-name">
               <div className="dlg-head">
-                <h3 id="info-name">{detailBranch.name}</h3>
+                <h3 id="info-name">{getBranchDisplayName(detailBranch, lang)}</h3>
                 <button
                   type="button"
                   className="dlg-close"
@@ -1454,8 +1544,30 @@ export default function BranchReportApp({ initialBranches, initialMeta }: Props)
               </div>
               <div className="dlg-body-scroll">
                 <dl id="info-body">
-                  <dt>รหัสสาขา</dt>
-                  <dd>{detailBranch.site_id}</dd>
+                  <dt>Site ID</dt>
+                  <dd>
+                    <span className="code-pill">{detailBranch.site_id}</span>
+                  </dd>
+                  <dt>New Site ID</dt>
+                  <dd>
+                    {detailBranch.new_site_id ? (
+                      <span className="code-pill new-id">{detailBranch.new_site_id}</span>
+                    ) : (
+                      '-'
+                    )}
+                  </dd>
+                  {lang === 'en' && detailBranch.name && (
+                    <>
+                      <dt>ชื่อภาษาไทย</dt>
+                      <dd>{stripSiteCodeSuffix(detailBranch.name)}</dd>
+                    </>
+                  )}
+                  {lang === 'th' && detailBranch.name_en && (
+                    <>
+                      <dt>ชื่อภาษาอังกฤษ</dt>
+                      <dd>{detailBranch.name_en}</dd>
+                    </>
+                  )}
                   {normalizeStatus(detailBranch.status) && (
                     <>
                       <dt>สถานะ</dt>
@@ -1472,8 +1584,10 @@ export default function BranchReportApp({ initialBranches, initialMeta }: Props)
                   <dd>{detailBranch.address || 'ไม่มีข้อมูล'}</dd>
                   <dt>เบอร์โทร</dt>
                   <dd>{detailBranch.tel || 'ไม่มีข้อมูล'}</dd>
-                  <dt>จำนวนเครื่อง POS ทั้งหมด</dt>
-                  <dd className="big">= {detailBranch.pos_count}</dd>
+                  <dt>เครื่อง POS</dt>
+                  <dd className="big">
+                    <PosCount count={detailBranch.pos_count} />
+                  </dd>
                   <dt>เขตดูแล</dt>
                   <dd>{areaLabel(detailBranch.region)}</dd>
                   <dt>District</dt>
@@ -1516,8 +1630,8 @@ export default function BranchReportApp({ initialBranches, initialMeta }: Props)
           <>
             <h1>รายชื่อสาขา Jiffy - {printData.label}</h1>
             <p>
-              ข้อมูล ณ {meta.report_date} · {printData.rows.length} สาขา · จำนวนเครื่อง POS ทั้งหมด
-              = {printData.pos} · เขตดูแลเป็นการแบ่งของบริษัท ไม่ใช่ภาคทางภูมิศาสตร์
+              ข้อมูล ณ {meta.report_date} · {printData.rows.length} สาขา · POS {printData.pos}{' '}
+              เครื่อง · เขตดูแลเป็นการแบ่งของบริษัท ไม่ใช่ภาคทางภูมิศาสตร์
             </p>
             <table>
               <thead>
@@ -1526,6 +1640,8 @@ export default function BranchReportApp({ initialBranches, initialMeta }: Props)
                   <th>เขตดูแล</th>
                   <th>District</th>
                   <th>ชื่อสาขา</th>
+                  <th>Site ID</th>
+                  <th>New Site ID</th>
                   <th>อำเภอ/เขต, จังหวัด</th>
                   <th>POS</th>
                   <th>เบอร์โทร</th>
@@ -1539,7 +1655,9 @@ export default function BranchReportApp({ initialBranches, initialMeta }: Props)
                     <td className="n">{i + 1}</td>
                     <td>{areaLabel(b.region)}</td>
                     <td>{b.district}</td>
-                    <td>{b.name}</td>
+                    <td>{getBranchDisplayName(b, lang)}</td>
+                    <td>{b.site_id}</td>
+                    <td>{b.new_site_id || '-'}</td>
                     <td>
                       {amphoeLabel(b.province, b.amphoe)}, {b.province}
                     </td>
@@ -1554,6 +1672,8 @@ export default function BranchReportApp({ initialBranches, initialMeta }: Props)
                   <td />
                   <td />
                   <td>รวม {printData.rows.length} สาขา</td>
+                  <td />
+                  <td />
                   <td />
                   <td className="n">{printData.pos}</td>
                   <td />
