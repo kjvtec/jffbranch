@@ -1220,6 +1220,13 @@ export default function BranchReportApp({ initialBranches, initialMeta }: Props)
                                   </span>
                                 </summary>
                                 <ul className="pbody">
+                                  <li className="phead" aria-hidden="true">
+                                    <span className="no">#</span>
+                                    <span className="nm">ชื่อสาขา</span>
+                                    <span className="sid">Site ID</span>
+                                    <span className="ds">พื้นที่</span>
+                                    <span className="ps">POS</span>
+                                  </li>
                                   {stores.map((b, idx) => (
                                     <li
                                       key={b.site_id}
