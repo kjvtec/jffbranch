@@ -1,5 +1,8 @@
+import { cookies } from 'next/headers';
 import { supabase, type BranchRow, type BranchMeta } from '@/lib/supabase';
+import { ADMIN_COOKIE_NAME, verifySessionToken } from '@/lib/adminAuth';
 import AdminCrudApp from '@/components/AdminCrudApp';
+import AdminLogin from '@/components/AdminLogin';
 
 export const dynamic = 'force-dynamic';
 
@@ -8,6 +11,13 @@ export default async function AdminPage({
 }: {
   searchParams: Promise<{ edit?: string }>;
 }) {
+  const cookieStore = await cookies();
+  const token = cookieStore.get(ADMIN_COOKIE_NAME)?.value;
+
+  if (!verifySessionToken(token)) {
+    return <AdminLogin />;
+  }
+
   const params = await searchParams;
   const [branchesRes, metaRes] = await Promise.all([
     supabase.from('jff_branches').select('*').order('site_id', { ascending: true }),

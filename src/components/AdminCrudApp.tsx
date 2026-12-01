@@ -2,6 +2,7 @@
 
 import React, { useMemo, useState, useEffect } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { supabase, type BranchRow, type BranchMeta } from '@/lib/supabase';
 import {
   REGION_OPTIONS,
@@ -40,7 +41,13 @@ const EMPTY_FORM: BranchRow = {
 const PRESET_STATUS_VALUES = new Set(STATUS_OPTIONS.map((o) => o.value));
 
 export default function AdminCrudApp({ initialBranches, initialMeta, initialEditId }: Props) {
+  const router = useRouter();
   const [branches, setBranches] = useState<BranchRow[]>(initialBranches);
+
+  const handleLogout = async () => {
+    await fetch('/api/admin-auth', { method: 'DELETE' });
+    router.refresh();
+  };
   const [meta, setMeta] = useState<BranchMeta>(initialMeta);
 
   // Filters
@@ -365,6 +372,14 @@ export default function AdminCrudApp({ initialBranches, initialMeta, initialEdit
               <Link href="/" className="admin-link">
                 ← กลับหน้าแผนที่ / สรุป
               </Link>
+              <button
+                type="button"
+                className="admin-link secondary"
+                style={{ cursor: 'pointer' }}
+                onClick={handleLogout}
+              >
+                ออกจากระบบ
+              </button>
             </div>
           </div>
         </div>
